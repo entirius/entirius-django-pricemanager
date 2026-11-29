@@ -10,7 +10,7 @@ class SaleChannelOverview(BaseModel):
 
     country: str = Field(description="ISO2 country code this sale channel targets", examples=["PL"])
     price_source: str = Field(
-        description="Identifier of the price source used by this sale channel", examples=["default-europe"]
+        description="Identifier of the price source used by this sale channel", examples=["example-store"]
     )
     customer: str | None = Field(
         None,
@@ -26,7 +26,7 @@ class ChannelResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Channel primary key", examples=[1])
-    idx: str = Field(description="Unique channel slug used in API paths", examples=["default-europe"])
+    idx: str = Field(description="Unique channel slug used in API paths", examples=["example-store"])
     name: str = Field(description="Human-readable channel name", examples=["Default Europe"])
     calculate_direction: str = Field(
         description="Price calculation direction for this channel: from_net_to_gross or from_gross_to_net",
@@ -52,7 +52,7 @@ class ChannelListItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Channel primary key", examples=[1])
-    idx: str = Field(description="Unique channel slug used in API paths", examples=["default-europe"])
+    idx: str = Field(description="Unique channel slug used in API paths", examples=["example-store"])
     name: str = Field(description="Human-readable channel name", examples=["Default Europe"])
     calculate_direction: str = Field(
         description="Price calculation direction: from_net_to_gross or from_gross_to_net",

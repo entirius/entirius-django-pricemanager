@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The OpenAPI examples of channel identifiers read `example-store`, a neutral name.
+
 ## 4.3.1 — 2026-11-18
 
 - Fix the storefront price of a product that is also a bundle component: `get_current_prices` (the matrix
