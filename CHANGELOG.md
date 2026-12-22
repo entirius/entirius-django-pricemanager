@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- A price edit no longer makes a price for verified customers public. `edit_price` (the admin API, bulk edit and
+  PriceFighter) set `is_only_for_verified_user` to `False` on every price it wrote, so the edited product showed its
+  price to everyone. An existing price keeps its flag now. A new price, from an edit or from the baseline auto-price,
+  takes the flag of the general sale channel of its channel and country; before, it was always public.
+
+### Upgrade
+
+- With `read_from_current` on and a sale channel only for verified customers, repair the prices edited before this
+  version, or they stay public. Do it before you upgrade django-matrix to the version that reads the flag of each price
+  (after 5.2.2). In `manage.py shell`, look at the prices first:
+
+  ```python
+  from django.db.models import Exists, OuterRef
+  from django_pricemanager.models import CurrentPrice, SaleChannel
+
+  verified_only = SaleChannel.objects.filter(
+      channel=OuterRef("channel"),
+      country=OuterRef("country"),
+      customer_representation__isnull=True,
+      is_only_for_verified_user=True,
+  )
+  public = CurrentPrice.objects.filter(
+      Exists(verified_only), customer_representation__isnull=True, is_only_for_verified_user=False
+  )
+  print(public.count(), list(public.values_list("channel__idx", "country__iso2", "product__sku")[:20]))
+  public.update(is_only_for_verified_user=True)
+  ```
+
+  Then refill the prices of matrix (`fill-read-model --prices`) and purge the cached answers. An `update` does not
+  start the sync by itself.
+
 ## 4.3.2 — 2026-11-29
 
 ### Changed

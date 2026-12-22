@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from django_pricemanager.models import CurrentPrice, PriceHistory, ProductRepresentation
+from django_pricemanager.models import CurrentPrice, PriceHistory, ProductRepresentation, SaleChannel
 from django_pricemanager.models.channel import CalculateDirectionEnum
 from django_pricemanager.models.choices import PriceSource
 from django_pricemanager.models.price_bounds import PriceBoundsConfig
@@ -670,3 +670,38 @@ class TestPreviewPrice:
         pl = by_country["PL"]
         assert pl["would_be"] == "applied"
         assert Decimal(pl["gross"]) == Decimal("123.00")
+
+
+@pytest.mark.django_db
+class TestVerifiedOnlyFlag:
+    """Only an edit of the price: who may see it does not change."""
+
+    def _flags(self, ns, product):
+        rows = CurrentPrice.objects.filter(channel=ns.channel, product=product)
+        return dict(rows.values_list("country__iso2", "is_only_for_verified_user"))
+
+    @pytest.fixture
+    def verified_only_pl(self, prices_populated):
+        ns = prices_populated
+        SaleChannel.objects.create(
+            idx="verified-pl", name="Verified PL", channel=ns.channel, country=ns.pl, is_only_for_verified_user=True
+        )
+        return ns
+
+    def test_edit_keeps_the_flag_of_an_existing_row(self, prices_populated):
+        ns = prices_populated
+        CurrentPrice.objects.filter(product=ns.chair, country=ns.pl).update(is_only_for_verified_user=True)
+
+        edit_price(channel=ns.channel, sku="CHAIR-001", value=Decimal("120.00"))
+
+        assert self._flags(ns, ns.chair) == {"PL": True, "DE": False, "FR": False}
+
+    def test_new_price_takes_the_flag_of_the_sale_channel(self, verified_only_pl):
+        ns = verified_only_pl
+
+        edit_price(channel=ns.channel, sku="BUNDLE-001", value=Decimal("50.00"), currency_code="PLN")
+        bulk_edit_prices(ns.channel, [{"sku": "NEW-1", "value": "50.00", "tax_class_idx": "standard"}], "PLN")
+
+        expected = {"PL": True, "DE": False, "FR": False}
+        assert self._flags(ns, ns.bundle) == expected
+        assert self._flags(ns, ProductRepresentation.objects.get(sku="NEW-1")) == expected

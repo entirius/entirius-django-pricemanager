@@ -20,6 +20,7 @@ from django_pricemanager.models.baseline_tombstone import BaselineTombstone
 from django_pricemanager.models.choices import PriceSource
 from django_pricemanager.services import price_bounds_service
 from django_pricemanager.services.price_write_guard import guard_price_write, load_policy_map
+from django_pricemanager.services.sale_channel_service import get_verified_only_markets
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +125,7 @@ def recalculate_baseline_bulk(
     }
 
     policy_map = load_policy_map()
+    verified_only_markets = get_verified_only_markets(channel_ids)
     bounds_by_key = price_bounds_service.get_price_bounds_bulk(
         [(product.sku, channel, country) for product, channel, _cost, _config, country in rows]
     )
@@ -216,7 +218,7 @@ def recalculate_baseline_bulk(
                     special_gross_value=decision.values.get("special_gross_value"),
                     tax_rate=tax_rate,
                     source=decision.source,
-                    is_only_for_verified_user=False,
+                    is_only_for_verified_user=(channel.pk, country.pk) in verified_only_markets,
                 )
                 to_create.append(cp)
 

@@ -17,6 +17,7 @@ from django_pricemanager.models import Channel, CurrentPrice, PriceHistory, Prod
 from django_pricemanager.models.channel import CalculateDirectionEnum
 from django_pricemanager.models.choices import PriceSource
 from django_pricemanager.services.price_write_guard import guard_price_write, load_policy_map
+from django_pricemanager.services.sale_channel_service import get_verified_only_markets
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ class EditPricePrefetch:
     tax_rates_by_class_country: dict  # (tax_class_id, country_id) -> TaxRate
     existing_by_product: dict  # product_id -> {country_id: {currency_id: source}}
     currency: object  # django_regional.Currency — one currency_code covers the whole bulk call
+    verified_only_markets: set  # (channel_id, country_id), see get_verified_only_markets()
 
 
 def _calculate_price_pair(value: Decimal, tax_rate: TaxRate, direction: int) -> tuple[Decimal, Decimal]:
@@ -298,6 +300,7 @@ def edit_price(
     from django_pricemanager.signals.dispatch import enqueue_price_sync
     from django_pricemanager.signals.killswitch import suppress_price_matrix_signals
 
+    verified_only_markets = prefetch.verified_only_markets if prefetch else get_verified_only_markets([channel.pk])
     report = EditPriceReport(sku=product.sku)
     history_batch = []
     if policy_map is None:
@@ -344,6 +347,18 @@ def edit_price(
                     report.skipped.append({"country": c.iso2, "currency_id": cid, "reason": decision.reason})
                     continue
 
+                values = {
+                    "net_value": decision.values["net_value"],
+                    "gross_value": decision.values["gross_value"],
+                    "special_net_value": decision.values.get("special_net_value"),
+                    "special_gross_value": decision.values.get("special_gross_value"),
+                    "special_from_date": special_from,
+                    "special_to_date": special_to,
+                    "tax_rate": tax_rate,
+                    "source": decision.source,
+                }
+                # An edit changes the price, not who may see it: an existing row keeps its flag.
+                is_only_for_verified_user = (channel.pk, c.pk) in verified_only_markets
                 cp, _ = CurrentPrice.objects.update_or_create(
                     product=product,
                     channel=channel,
@@ -351,17 +366,8 @@ def edit_price(
                     currency_id=cid,
                     customer_representation=None,
                     product_parent=None,
-                    defaults={
-                        "net_value": decision.values["net_value"],
-                        "gross_value": decision.values["gross_value"],
-                        "special_net_value": decision.values.get("special_net_value"),
-                        "special_gross_value": decision.values.get("special_gross_value"),
-                        "special_from_date": special_from,
-                        "special_to_date": special_to,
-                        "tax_rate": tax_rate,
-                        "source": decision.source,
-                        "is_only_for_verified_user": False,
-                    },
+                    defaults=values,
+                    create_defaults={**values, "is_only_for_verified_user": is_only_for_verified_user},
                 )
                 # Cache FKs we already hold in memory — update_or_create()'s "existing row" path
                 # fetches via a plain .get() with no select_related, so callers serializing
@@ -461,6 +467,7 @@ def _prefetch_value_branch_context(channel: Channel, skus: list[str], currency_c
         tax_rates_by_class_country=tax_rates_by_class_country,
         existing_by_product=existing_by_product,
         currency=currency,
+        verified_only_markets=get_verified_only_markets([channel.pk]),
     )
 
 

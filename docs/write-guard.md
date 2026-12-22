@@ -56,6 +56,12 @@ currency dimension, so a currency-scoped delete must not exclude the whole (prod
 pair from recalc. Without the tombstone (full delete), the next cost save would resurrect the
 deleted price; removing the tombstone is a deliberate admin action.
 
+**Prices only for verified customers** (`CurrentPrice.is_only_for_verified_user`): an import and a country generation
+set the flag from the `SaleChannel` of the price list. An edit (`edit_price`, `bulk_edit_prices`, PriceFighter) and a
+baseline recalc never change the flag of an existing row; the row they create takes it from the general sale channel of
+its channel and country (`sale_channel_service.get_verified_only_markets`). A flag changed on the `SaleChannel` therefore
+reaches the existing rows with the next import or generation, not with an edit.
+
 Deployment precondition: baseline/pricefighter writes require
 `output.read_from_current()` to be `True` (DB-backed `PriceManagerSettings` singleton,
 `PRICEMANAGER_READ_FROM_CURRENT` setting is a deprecated fallback only) — otherwise consumers
