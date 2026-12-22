@@ -15,6 +15,7 @@ from django_pricemanager.models import (
     PriceHistory,
     ProductRepresentation,
     PurchaseCost,
+    SaleChannel,
 )
 from django_pricemanager.models.baseline_config import PriceRounding
 from django_pricemanager.models.choices import PriceSource
@@ -70,6 +71,23 @@ class TestRecalculateBaselineForProduct:
         assert pl_price.gross_value == expected_gross
         assert pl_price.source == PriceSource.BASELINE
         assert PriceHistory.objects.filter(product=ns.bundle, channel=ns.channel, source=PriceSource.BASELINE).exists()
+
+    def test_new_price_takes_the_flag_of_the_sale_channel(self, prices_populated):
+        ns = prices_populated
+        ns.channel.baseline_enabled = True
+        ns.channel.save()
+        SaleChannel.objects.create(
+            idx="verified-pl", name="Verified PL", channel=ns.channel, country=ns.pl, is_only_for_verified_user=True
+        )
+        BaselineConfig.objects.create(channel=ns.channel, markup_percent=Decimal("0.20"))
+        PurchaseCost.objects.create(
+            product=ns.bundle, channel=ns.channel, country=ns.pl, currency=ns.pln, net_cost=Decimal("100.00")
+        )
+
+        recalculate_baseline_for_product(ns.bundle, ns.channel)
+
+        flags = CurrentPrice.objects.filter(product=ns.bundle).values_list("country__iso2", "is_only_for_verified_user")
+        assert dict(flags) == {"PL": True, "DE": False, "FR": False}
 
     def test_fill_only_does_not_overwrite_existing_row(self, prices_populated):
         """Baseline never touches CHAIR-001/PL — it already has a csv_import price."""
